@@ -8,8 +8,8 @@ export interface Cinema {
     city: string
     cityKey: string
     address: string
-    halls: Hall[]
-    sessions: Session[]
+    halls?: Hall[]
+    sessions?: Session[]
 }
 
 export interface Session {

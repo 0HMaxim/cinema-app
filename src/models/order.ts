@@ -1,5 +1,6 @@
 // ✅ order.ts хранится внутри Cinema
-import type {SeatCategory} from "./cinema.ts";
+
+import type {SeatCategory} from "./seat.ts";
 
 export interface Order {
     id: string
@@ -24,7 +25,7 @@ export interface Order {
 
     total: number
 
-    paymentMethod: 'card' | 'applepay'
+    paymentMethod: 'mono' | 'privat24' | 'card' | 'applepay'
 
     status:
         | 'pending'

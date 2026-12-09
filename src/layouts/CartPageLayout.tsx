@@ -1,8 +1,10 @@
 // src/layouts/CartPageLayout.tsx
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import type { CartSessionInfo } from '../models/cart'
-import CartSidebar from "../components/cart/CartSidebar.tsx";
+import CartSidebar from "../components/cart/CartSidebar.tsx"
+import { useApp } from '../context/AppContext'
+import Breadcrumbs from "../components/Breadcrumbs.tsx";
 
 interface SidebarSummary {
     content:      ReactNode
@@ -20,65 +22,11 @@ interface Props {
     mobileBar?: ReactNode
 }
 
-const CART_CRUMBS: Record<string, string> = {
-    seatplan:   'Місця',
-    concession: 'Перекуски',
-    checkout:   'Оплата',
-}
-
-function CartBreadcrumbs({ session }: { session: CartSessionInfo }) {
-    const { pathname } = useLocation()
-    const lastSeg = pathname.split('/').at(-1) ?? ''
-
-    const items = [
-        { label: 'Головна',          to: '/' },
-        { label: session.movieTitle, to: session.backHref },
-        { label: CART_CRUMBS[lastSeg] ?? lastSeg },
-    ]
-
-    return (
-        <nav className="hidden sm:flex items-center gap-1 text-xs">
-            {items.map((item, i) => {
-                const isLast = i === items.length - 1
-                return (
-                    <span
-                        key={i}
-                        className="flex items-center gap-1"
-                        style={{ color: 'var(--fg-muted)' }}
-                    >
-                        {i > 0 && (
-                            <span
-                                className="select-none"
-                                style={{ color: 'var(--border-strong)' }}
-                            >
-                                ›
-                            </span>
-                        )}
-                        {isLast ? (
-                            <span className="font-semibold" style={{ color: 'var(--fg)' }}>
-                                {item.label}
-                            </span>
-                        ) : (
-                            <Link
-                                to={item.to ?? '/'}
-                                className="transition-colors hover:opacity-100"
-                                style={{ color: 'var(--fg-muted)' }}
-                            >
-                                {item.label}
-                            </Link>
-                        )}
-                    </span>
-                )
-            })}
-        </nav>
-    )
-}
-
 export default function CartPageLayout({ session, sidebar, children, mobileBar }: Props) {
+    const { t } = useApp()
+
     return (
-        <div
-            className="min-h-screen pb-24 select-none"
-        >
+        <div className="min-h-screen pb-24 select-none">
             {/* Sub-header */}
             <div
                 className="backdrop-blur-sm sticky top-16 z-20 border-b"
@@ -88,7 +36,6 @@ export default function CartPageLayout({ session, sidebar, children, mobileBar }
                 }}
             >
                 <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-4">
-
                     <Link
                         to={session.backHref}
                         className="text-sm shrink-0 transition-colors"
@@ -96,7 +43,7 @@ export default function CartPageLayout({ session, sidebar, children, mobileBar }
                         onMouseEnter={e => (e.currentTarget.style.color = 'var(--fg)')}
                         onMouseLeave={e => (e.currentTarget.style.color = 'var(--fg-muted)')}
                     >
-                        ←
+                        {t('cartBack')}
                     </Link>
 
                     <div className="flex-1 min-w-0">
@@ -113,7 +60,8 @@ export default function CartPageLayout({ session, sidebar, children, mobileBar }
                         </p>
                     </div>
 
-                    <CartBreadcrumbs session={session} />
+                    {/* ← вместо CartBreadcrumbs */}
+                    <Breadcrumbs className="hidden sm:flex py-0" />
                 </div>
             </div>
 

@@ -26,6 +26,8 @@
     --sidebar-bg:    #ffffff;
 
     --shadow:        0 4px 16px rgba(0, 0, 0, 0.12);
+
+    --placeholder: #9ca3af;
 }
 
 /* ─── Тёмная тема ──────────────────────────────────────────────── */
@@ -54,8 +56,14 @@
     --sidebar-bg:    #111318;
 
     --shadow:        0 4px 16px rgba(0, 0, 0, 0.45);
+
+    --placeholder: #4b5263;
 }
 
+::placeholder {
+    color: var(--placeholder);
+    opacity: 1;
+}
 /* ─── Базовые стили ────────────────────────────────────────────── */
 html {
     color-scheme: light;
@@ -69,33 +77,65 @@ body {
     min-height: 100vh;
 }
 
-/* Фиксированный фон — GPU-слой, не тормозит скролл */
-body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    background: var(--bg-gradient, linear-gradient(135deg, var(--bg-from) 0%, var(--bg-to) 100%));
-    transition: background 300ms ease;
+@keyframes glow-pulse {
+    0%, 100% { opacity: 1; transform: scale(1);   box-shadow: 0 0 6px var(--accent); }
+    50%       { opacity: 0.7; transform: scale(5); box-shadow: 0 0 20px var(--accent); }
 }
 
-/* ─── Глобальный transition — только дешёвые свойства ─────────── */
-/* background-color намеренно исключён — он дорогой на сотнях элементов.
-   Добавляй transition-colors / transition-all точечно на кнопки и карточки. */
-*,
-*::before,
-*::after {
-    transition-property: border-color, color, fill, stroke, box-shadow, opacity;
-    transition-duration: 200ms;
-    transition-timing-function: ease;
+:root {
+    --theme-transition: background-color 70ms ease, color 70ms ease, border-color 70ms ease;
 }
 
-/* Исключения — анимации Tailwind и скролл-ряд не трогаем */
+
+body,
+nav, header, main, aside, footer, section,
+.card, [class*="card"],
+button, input, textarea, select,
+[style*="var(--surface)"],
+[style*="var(--surface-2)"],
+[style*="var(--border)"] {
+    transition: var(--theme-transition);
+}
+
+/* ─── Исключения — не трогаем анимации и трансформы ────────────── */
 .animate-spin,
 .animate-ping,
 .animate-pulse,
-.poster-row-scroll {
+.poster-row-scroll,
+[class*="scale-"],
+.ripple::after {
     transition: none !important;
+}
+
+/* ─── Ripple эффект ─────────────────────────────────────────────── */
+.ripple {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.ripple::after {
+    content: '';
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0;
+    top: 50%;
+    left: 50%;
+    transform: scale(0) translate(-50%, -50%);
+    transform-origin: 0 0;
+    pointer-events: none;
+}
+
+.ripple:active::after {
+    animation: ripple-burst 450ms ease-out forwards;
+}
+
+@keyframes ripple-burst {
+    0%   { opacity: 0.2; transform: scale(0) translate(-50%, -50%); }
+    100% { opacity: 0;   transform: scale(5) translate(-50%, -50%); }
 }
 
 /* ─── Скроллбар ─────────────────────────────────────────────────── */
@@ -127,4 +167,55 @@ body::before {
 
 *::-webkit-scrollbar-corner {
     background: var(--surface-2);
+}
+
+.navbar-btn {
+    border-color: var(--border-strong);
+    transition: border-color 150ms ease;
+}
+.navbar-btn:hover {
+    border-color: var(--accent);
+}
+
+.nav-item {
+    border-width: var(--border-width, 1px);
+    border-style: solid;
+    border-color: var(--border);
+    background-color: var(--surface-2);
+    color: var(--fg-muted);
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.nav-item:hover,
+.nav-item.active {
+    border-color: var(--accent);
+    background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
+}
+
+
+/* NextUI ripple под твою тему */
+[data-slot="ripple"] {
+    background-color: var(--accent) !important;
+    opacity: 0.2;
+}
+
+button[data-hover="true"] {
+    background-color: color-mix(in srgb, var(--accent) 12%, transparent) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+@keyframes glow-pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--accent); }
+    50%       { opacity: 0.4; box-shadow: 0 0 2px var(--accent); }
+}
+
+.side-strip {
+    display: none;
+}
+@media (min-width: 1280px) {
+    .side-strip {
+        display: block;
+    }
 }

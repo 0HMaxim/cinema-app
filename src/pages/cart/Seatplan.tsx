@@ -3,26 +3,29 @@ import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '../../firebase'
-import type { Cinema, Session, Hall, Seat, SeatCategory } from '../../models/cinema.ts'
 import CartPageLayout from '../../layouts/CartPageLayout.tsx'
+import { useApp } from '../../context/AppContext'
+import type { Seat, SeatCategory } from "../../models/seat.ts"
+import type { Cinema, Session } from "../../models/cinema.ts"
+import type { Hall } from "../../models/hall.ts"
+import type { CartSessionInfo } from "../../models/cart.ts"
 
-const CATEGORY_META: { category: SeatCategory; label: string; color: string }[] = [
-    { category: 'STANDARD',  label: 'Стандарт',  color: '#4b5563' },
-    { category: 'LUX',       label: 'Люкс',       color: '#2563eb' },
-    { category: 'SUPER_LUX', label: 'Супер Люкс', color: '#7c3aed' },
-    { category: 'CHILL_OUT', label: 'Chill Out',  color: '#0891b2' },
-    { category: 'VIP',       label: 'VIP',        color: '#b45309' },
+const CATEGORY_META: { category: SeatCategory; labelKey: string; color: string }[] = [
+    { category: 'STANDARD',  labelKey: 'catStandard',  color: '#4b5563' },
+    { category: 'LUX',       labelKey: 'catLux',       color: '#2563eb' },
+    { category: 'SUPER_LUX', labelKey: 'catSuperLux',  color: '#7c3aed' },
+    { category: 'CHILL_OUT', labelKey: 'catChillOut',  color: '#0891b2' },
+    { category: 'VIP',       labelKey: 'catVip',       color: '#b45309' },
 ]
 
 const CAT_COLORS = Object.fromEntries(
     CATEGORY_META.map(m => [m.category, m.color])
 ) as Record<SeatCategory, string>
 
-const CAT_LABELS = Object.fromEntries(
-    CATEGORY_META.map(m => [m.category, m.label])
-) as Record<SeatCategory, string>
-
 const ROW_LABELS = 'АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ'.split('')
+
+// Категории — переводы добавь в AppContext:
+// catStandard / catLux / catSuperLux / catChillOut / catVip
 
 interface SelectedSeat {
     row:      number
@@ -50,12 +53,14 @@ function LegendDot({ color, label }: { color: string; label: string }) {
     )
 }
 
-function SeatBtn({ seat, isBooked, isSelected, onMouseDown, onMouseEnter }: {
+function SeatBtn({ seat, isBooked, isSelected, onMouseDown, onMouseEnter, bookedLabel, catLabel }: {
     seat:         Seat
     isBooked:     boolean
     isSelected:   boolean
     onMouseDown:  () => void
     onMouseEnter: () => void
+    bookedLabel:  string
+    catLabel:     string
 }) {
     const color = CAT_COLORS[seat.category]
     let bg      = color + '55'
@@ -70,7 +75,7 @@ function SeatBtn({ seat, isBooked, isSelected, onMouseDown, onMouseEnter }: {
             onMouseDown={onMouseDown}
             onMouseEnter={onMouseEnter}
             disabled={isBooked}
-            title={isBooked ? 'Зайнято' : `${CAT_LABELS[seat.category]} · ${seat.price}₴`}
+            title={isBooked ? bookedLabel : `${catLabel} · ${seat.price}₴`}
             className="w-6 h-6 rounded-sm flex-shrink-0 transition-all duration-100
                        hover:scale-110 disabled:cursor-not-allowed disabled:hover:scale-100"
             style={{ background: bg, border: `1.5px solid ${border}`, opacity }}
@@ -81,6 +86,7 @@ function SeatBtn({ seat, isBooked, isSelected, onMouseDown, onMouseEnter }: {
 export default function SeatPlan() {
     const { orderId } = useParams<{ orderId: string }>()
     const navigate    = useNavigate()
+    const { t }       = useApp()
     const [cinemaId, sessionId] = (orderId ?? '').split('_')
 
     const [cinema,  setCinema]  = useState<Cinema | null>(null)
@@ -89,11 +95,16 @@ export default function SeatPlan() {
     const [selected,   setSelected]   = useState<SelectedSeat[]>([])
     const [isDragging, setIsDragging] = useState(false)
 
+    // Категории с переводами
+    const CAT_LABELS = useMemo(() => Object.fromEntries(
+        CATEGORY_META.map(m => [m.category, t(m.labelKey)])
+    ) as Record<SeatCategory, string>, [t])
+
     useEffect(() => {
-        if (!cinemaId) { setError('Невірне посилання'); setLoading(false); return }
+        if (!cinemaId) { setError(t('seatNotFound')); setLoading(false); return }
         getDoc(doc(db, 'cinemas', cinemaId))
             .then(snap => {
-                if (!snap.exists()) { setError('Кінотеатр не знайдено'); return }
+                if (!snap.exists()) { setError(t('seatNotFound')); return }
                 setCinema({ id: snap.id, ...snap.data() } as Cinema)
             })
             .catch(e => setError(e.message))
@@ -105,7 +116,7 @@ export default function SeatPlan() {
         , [cinema, sessionId])
 
     const hall = useMemo<Hall | null>(() =>
-            cinema && session ? cinema.halls.find(h => h.id === session.hallId) ?? null : null
+            cinema && session ? (cinema.halls ?? []).find(h => h.id === session.hallId) ?? null : null
         , [cinema, session])
 
     const { rows, cols } = useMemo(() => !hall ? { rows: 0, cols: 0 } : {
@@ -169,7 +180,7 @@ export default function SeatPlan() {
     if (loading) return (
         <div className="min-h-screen flex items-center justify-center text-sm animate-pulse"
              style={{ color: 'var(--fg-muted)' }}>
-            Завантаження залу…
+            {t('seatLoading')}
         </div>
     )
 
@@ -177,23 +188,31 @@ export default function SeatPlan() {
         <div className="min-h-screen flex flex-col items-center justify-center gap-4"
              style={{ color: 'var(--fg-muted)' }}>
             <span className="text-4xl">⚠️</span>
-            <p className="text-sm">{error ?? 'Сеанс або зал не знайдено'}</p>
-            <Link to="/cinemas" className="text-sm transition-colors"
-                  style={{ color: 'var(--accent)' }}>
-                ← До кінотеатрів
+            <p className="text-sm">{error ?? t('seatNotFound')}</p>
+            <Link to="/cinemas" className="text-sm transition-colors" style={{ color: 'var(--accent)' }}>
+                {t('seatBackToCinemas')}
             </Link>
         </div>
     )
 
-    const endTime = session.durationMinutes
-        ? sessionEndTime(session.time, session.durationMinutes)
-        : null
+    const sessionInfo: CartSessionInfo = {
+        movieTitle: session.movieTitle,
+        cinemaName: cinema.name,
+        hallName:   hall.name,
+        date:       session.date,
+        time:       session.time,
+        endTime:    session.durationMinutes
+            ? sessionEndTime(session.time, session.durationMinutes)
+            : null,
+        format:     session.format,
+        backHref:   `/cinemas/${cinemaId}`,
+    }
 
     // ── Sidebar ───────────────────────────────────────────────────────────────
     const sidebarContent = selected.length === 0 ? (
         <div className="py-6 text-center text-xs" style={{ color: 'var(--fg-subtle)' }}>
             <span className="block text-2xl mb-2">🎭</span>
-            Натисніть на місце щоб обрати
+            {t('seatChoose')}
         </div>
     ) : (
         <div className="space-y-1.5">
@@ -230,38 +249,26 @@ export default function SeatPlan() {
         </div>
     )
 
-    const sessionInfo = {
-        movieTitle: session.movieTitle,
-        cinemaName: cinema.name,
-        hallName:   hall.name,
-        date:       session.date,
-        time:       session.time,
-        endTime,
-        format:     session.format,
-        backHref:   `/cinema/${cinemaId}`,
-    }
-
     return (
         <CartPageLayout
             session={sessionInfo}
             sidebar={{
                 content:     sidebarContent,
                 total,
-                ctaLabel:    selected.length === 0 ? 'Оберіть місця' : `Далі → ${total}₴`,
+                ctaLabel:    selected.length === 0 ? t('seatChooseFirst') : `${t('seatContinue')} ${total}₴`,
                 onCta:       handleContinue,
                 ctaDisabled: selected.length === 0,
-                note:        'Місця утримуються 10 хвилин',
+                note:        t('seatHold'),
             }}
             mobileBar={selected.length > 0 ? (
-                <div className="fixed bottom-0 inset-x-0 lg:hidden backdrop-blur
-                                border-t px-4 py-3 flex items-center gap-3 z-30"
+                <div className="fixed bottom-0 inset-x-0 lg:hidden backdrop-blur border-t px-4 py-3 flex items-center gap-3 z-30"
                      style={{
                          background: 'color-mix(in srgb, var(--surface) 95%, transparent)',
                          borderColor: 'var(--border)',
                      }}>
                     <div className="flex-1 min-w-0">
                         <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
-                            {selected.length} місць · {selected.map(s => s.label).join(', ')}
+                            {selected.length} {t('seatCount')} · {selected.map(s => s.label).join(', ')}
                         </p>
                         <p className="text-base font-bold" style={{ color: 'var(--fg)' }}>{total}₴</p>
                     </div>
@@ -270,21 +277,18 @@ export default function SeatPlan() {
                         className="px-6 py-2.5 rounded-xl font-semibold text-sm transition-colors"
                         style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                     >
-                        Далі →
+                        {t('seatContinue')}
                     </button>
                 </div>
             ) : undefined}
         >
-            <div
-                onMouseUp={() => setIsDragging(false)}
-                onMouseLeave={() => setIsDragging(false)}
-            >
+            <div onMouseUp={() => setIsDragging(false)} onMouseLeave={() => setIsDragging(false)}>
                 {/* Экран */}
                 <div className="mb-6 text-center">
                     <div className="h-1.5 rounded-full mx-auto max-w-xs"
                          style={{ background: 'linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent) 70%, transparent)' }} />
                     <p className="text-[0.6875rem] mt-1.5 uppercase tracking-widest"
-                       style={{ color: 'var(--fg-subtle)' }}>Екран</p>
+                       style={{ color: 'var(--fg-subtle)' }}>{t('seatScreen')}</p>
                 </div>
 
                 {/* Grid */}
@@ -309,6 +313,8 @@ export default function SeatPlan() {
                                                 isSelected={selectedSet.has(key)}
                                                 onMouseDown={() => { setIsDragging(true); toggleSeat(row, seatNum) }}
                                                 onMouseEnter={() => paintDrag(row, seatNum)}
+                                                bookedLabel={t('seatBooked')}
+                                                catLabel={CAT_LABELS[seatData.category]}
                                             />
                                         )
                                     })}
@@ -325,8 +331,8 @@ export default function SeatPlan() {
                 {/* Legend */}
                 <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t pt-4"
                      style={{ borderColor: 'var(--border)' }}>
-                    <LegendDot color="var(--accent)" label="Вибрано" />
-                    <LegendDot color="var(--surface-3)" label="Зайнято" />
+                    <LegendDot color="var(--accent)" label={t('seatSelected')} />
+                    <LegendDot color="var(--surface-3)" label={t('seatBooked')} />
                     {usedCategories.map(cat => (
                         <LegendDot key={cat} color={CAT_COLORS[cat]} label={CAT_LABELS[cat]} />
                     ))}
@@ -340,10 +346,10 @@ export default function SeatPlan() {
                             <span key={cat}
                                   className="flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs"
                                   style={{
-                                      borderColor: CAT_COLORS[cat] + '44',
-                                      background:  CAT_COLORS[cat] + '18',
-                                      color:       CAT_COLORS[cat],
-                                  }}>
+                                borderColor: CAT_COLORS[cat] + '44',
+                                background:  CAT_COLORS[cat] + '18',
+                                color:       CAT_COLORS[cat],
+                            }}>
                                 <span className="w-2 h-2 rounded-full flex-shrink-0"
                                       style={{ background: CAT_COLORS[cat] }} />
                                 {CAT_LABELS[cat]} · {price}₴

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import {useEffect, useRef, useState} from 'react'
 import { collection, getDocs, deleteDoc, doc, setDoc } from 'firebase/firestore'
 import { db } from '../../firebase.ts'
 import { useApp } from '../../context/AppContext.tsx'
@@ -398,12 +398,14 @@ async function deleteDocsByIds(collectionName: string, ids: string[]) {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function SeedDataButton() {
-    const { lang, t } = useApp()
+    const { lang, t, refreshData } = useApp()
+    const dirtyRef = useRef(false)
+
     const steps = SEED_STEPS[lang] ?? SEED_STEPS.uk
 
     const [modalOpen,       setModalOpen]       = useState(false)
     const [step,            setStep]            = useState<ModalStep>('mode')
-    const [mode,             setMode]            = useState<SeedMode | null>(null)
+    const [,             setMode]            = useState<SeedMode | null>(null)
     const [allCountries,    setAllCountries]    = useState<GeoCountry[]>([])
     const [countriesLoading,setCountriesLoading]= useState(false)
     const [countries,       setCountries]       = useState<GeoCountry[]>([])
@@ -445,6 +447,8 @@ export default function SeedDataButton() {
             })
             .catch(() => {})
     }
+
+
 
     useEffect(() => {
         setCountriesLoading(true)
@@ -498,6 +502,13 @@ export default function SeedDataButton() {
         ensureCountryTranslations(src)
     }
 
+
+    useEffect(() => {
+        if (!modalOpen && dirtyRef.current) {
+            dirtyRef.current = false
+            refreshData()
+        }
+    }, [modalOpen])
     const handleSelectCountry = async (country: GeoCountry) => {
         setSelectedCountry(country)
         setStep('cities')
@@ -538,6 +549,7 @@ export default function SeedDataButton() {
     }
 
     const handleSeed = async () => {
+        dirtyRef.current = true
         const chosen = cities.filter(c => selectedCityIds.has(c.geonameId))
         if (!chosen.length) return
         setStep('seeding')
@@ -576,7 +588,7 @@ export default function SeedDataButton() {
                 ...cityDocs.map(cd => { const id = crypto.randomUUID(); return setDoc(doc(db, 'cities', id), cd) }),
                 ...cinemas.map(c => setDoc(doc(db, 'cinemas', c.id), c)),
             ])
-            const totalSessions = cinemas.reduce((sum, c) => sum + c.sessions.length, 0)
+            const totalSessions = cinemas.reduce((sum, c) => sum + (c.sessions?.length ?? 0), 0)
             setSeedStatus('')
             const doneMsg = steps.done(cinemas.length, totalSessions)
             setSeedDone(skipped > 0 ? `${doneMsg} · ${steps.skippedDuplicates(skipped)}` : doneMsg)
@@ -642,6 +654,7 @@ export default function SeedDataButton() {
     }
 
     const handleDeleteSelected = async () => {
+        dirtyRef.current = true
         if (!selectedCityDocIds.size) return
         setDeleting(true)
         setDeleteDone('')
@@ -668,6 +681,7 @@ export default function SeedDataButton() {
     }
 
     const handleClearAll = async () => {
+        dirtyRef.current = true
         setDeleting(true)
         setDeleteDone('')
         try {
@@ -700,8 +714,7 @@ export default function SeedDataButton() {
             {/* Trigger */}
             <button
                 onClick={handleOpen}
-                className="h-9 px-3 rounded-xl border flex items-center gap-1.5 text-[0.8125rem] font-medium transition-colors"
-                style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--fg-muted)' }}
+                className="h-9 px-3 rounded-xl border flex items-center gap-1.5 text-[0.8125rem] font-medium nav-item active"
             >
                 🌱
                 <span className="hidden sm:inline">{t('seedButton')}</span>

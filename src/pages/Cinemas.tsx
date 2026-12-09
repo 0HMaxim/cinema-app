@@ -146,13 +146,13 @@ function CinemaCard({ cinema }: { cinema: Cinema }) {
                 </p>
 
                 {/* Зали */}
-                {cinema.halls.length > 0 && (
+                {(cinema.halls?.length ?? 0) > 0 && (
                     <div className="mb-4">
                         <p className="text-[11px] text-zinc-500 font-semibold uppercase tracking-wider mb-2">
-                            Зали ({cinema.halls.length})
+                            Зали ({cinema.halls?.length})
                         </p>
                         <div className="flex flex-wrap gap-1.5">
-                            {cinema.halls.map(hall => (
+                            {cinema.halls?.map(hall => (
                                 <span
                                     key={hall.id}
                                     className="px-2.5 py-1 rounded-md text-[11px] border border-white/10 bg-white/5 text-zinc-400"

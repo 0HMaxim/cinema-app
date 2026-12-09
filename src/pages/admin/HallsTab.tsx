@@ -1,6 +1,8 @@
 // src/pages/admin/HallsTab.tsx
 import { useState } from 'react'
-import type { SeatCategory, Seat, Hall } from '../../models/cinema'
+import type {Seat, SeatCategory} from "../../models/seat.ts";
+import type {Hall} from "../../models/hall.ts";
+import type {Cinema} from "../../models/cinema.ts";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -205,7 +207,7 @@ function HallForm({ hall, onSave, onCancel }: { hall: Hall; onSave: (h: Hall) =>
 // ─── HallsTab (export) ────────────────────────────────────────────────────────
 
 interface HallsTabProps {
-    selected: { halls: Hall[] }
+    selected: Cinema
     editingHall: Hall | null
     setEditingHall: (h: Hall | null) => void
     onSaveHall: (h: Hall) => Promise<void>
@@ -229,11 +231,11 @@ export function HallsTab({ selected, editingHall, setEditingHall, onSaveHall, on
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between">
-                <p className="text-xs text-gray-500 uppercase tracking-widest">Зали ({selected.halls.length})</p>
+                <p className="text-xs text-gray-500 uppercase tracking-widest">Зали ({selected.halls?.length ?? 0})</p>
                 <button onClick={() => setEditingHall(onNewHall())} className="text-xs text-red-400 hover:text-red-300 transition-colors">+ Додати зал</button>
             </div>
 
-            {selected.halls.length === 0 && (
+            {(selected.halls?.length ?? 0) === 0 && (
                 <div className="p-8 rounded-xl border border-dashed border-gray-700 text-center">
                     <p className="text-gray-500 text-sm">Немає залів</p>
                     <button onClick={() => setEditingHall(onNewHall())} className="mt-3 text-xs text-red-400 hover:text-red-300 transition-colors">+ Створити перший зал</button>
@@ -241,7 +243,7 @@ export function HallsTab({ selected, editingHall, setEditingHall, onSaveHall, on
             )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {selected.halls.map(hall => {
+                {(selected.halls ?? []).map(hall => {
                     const { rows, seatsPerRow } = getHallDimensions(hall)
                     const usedCategories = Array.from(new Set(hall.seats.map(s => s.category)))
                     return (

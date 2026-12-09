@@ -1,8 +1,9 @@
 // src/pages/admin/SessionsTab.tsx
 import { useState, useEffect, useRef } from 'react'
-import type { Hall, Cinema, Session } from '../../models/cinema'
+import type {Hall} from "../../models/hall.ts";
+import type {Cinema, Session} from "../../models/cinema.ts";
 
-const TMDB_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI0MDI4Nzk1NWNkYWMxN2Y5YTY4YTMzNjQ3YTZkNGZkZSIsIm5iZiI6MTc4MTU2Njk0Ni4zNywic3ViIjoiNmEzMDhkZTJmNDczMDFlMWEwY2MxMzk4Iiwic2NvcGVzIjpbImFwaV9yZWFkIl0sInZlcnNpb24iOjF9.4mLzyZu3z4Ii3gSZz4oWZYTcRlb-rj4ZqZT9s22OvSo'
+const TMDB_TOKEN = import.meta.env.VITE_TMDB_TOKEN
 const MIN_GAP_MINUTES = 5
 const HOUR_W = 56
 const TIMELINE_COLORS = ['#dc2626','#2563eb','#7c3aed','#0891b2','#b45309','#16a34a','#db2777','#ea580c']
@@ -254,10 +255,10 @@ export function SessionsTab({ cinema, onUpdate }: { cinema: Cinema; onUpdate: (c
             </div>
             <p className="text-xs text-gray-500">Сеансів на {viewDate}: <span className="text-white">{sessions.filter(s => s.date === viewDate).length}</span></p>
             {viewMode === 'timeline'
-                ? <Timeline sessions={sessions} halls={cinema.halls} date={viewDate} onEdit={openEdit} />
-                : <SessionList sessions={sessions} halls={cinema.halls} date={viewDate} onEdit={openEdit} />
+                ? <Timeline sessions={sessions} halls={cinema.halls ?? []} date={viewDate} onEdit={openEdit} />
+                : <SessionList sessions={sessions} halls={cinema.halls ?? []} date={viewDate} onEdit={openEdit} />
             }
-            {showForm && <SessionForm halls={cinema.halls} sessions={sessions} editingSession={editingSession} onSave={saveSession} onDelete={deleteSession} onClose={() => setShowForm(false)} />}
+            {showForm && <SessionForm halls={cinema.halls ?? []} sessions={sessions} editingSession={editingSession} onSave={saveSession} onDelete={deleteSession} onClose={() => setShowForm(false)} />}
         </div>
     )
 }

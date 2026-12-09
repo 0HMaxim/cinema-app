@@ -6,16 +6,10 @@ import PosterRow from "../components/PosterRow.tsx"
 import { MapPin } from 'lucide-react'
 import { Link } from "react-router-dom"
 import { useApp } from '../context/AppContext'
+import type {Cinema} from "../models/cinema.ts";
+import {AnimatePresence, motion} from "framer-motion";
 
-interface CinemaInfo {
-    id: string
-    name: string
-    city: string
-    address: string
-}
-
-// Один кинотеатр — монтирует PosterRow только когда виден
-function LazyCinemaRow({ cinema }: { cinema: CinemaInfo }) {
+function LazyCinemaRow({ cinema }: { cinema: Cinema }) {
     const ref = useRef<HTMLDivElement>(null)
     const [visible, setVisible] = useState(false)
 
@@ -60,9 +54,8 @@ function LazyCinemaRow({ cinema }: { cinema: CinemaInfo }) {
 }
 
 export default function Home() {
-    const { selectedCinemaId, t } = useApp()
-
-    const [cinemas, setCinemas]   = useState<CinemaInfo[]>([])
+    const { selectedCinemaId, t, tCity } = useApp()
+    const [cinemas, setCinemas]   = useState<Cinema[]>([])
     const [loading, setLoading]   = useState(true)
     const [activeCity, setActiveCity] = useState<string | null>(null)
 
@@ -74,6 +67,7 @@ export default function Home() {
                 id: d.id,
                 name: (d.data() as any).name ?? '',
                 city: (d.data() as any).city ?? '',
+                cityKey: (d.data() as any).cityKey ?? (d.data() as any).city ?? '',
                 address: (d.data() as any).address ?? '',
             }))
             setCinemas(list)
@@ -86,11 +80,11 @@ export default function Home() {
     useEffect(() => {
         if (!selectedCinemaId || cinemas.length === 0) return
         const found = cinemas.find(c => c.id === selectedCinemaId)
-        if (found) setActiveCity(found.city)
+        if (found) setActiveCity(found.cityKey)  // ← cityKey вместо city
     }, [selectedCinemaId, cinemas])
 
-    const cities = [...new Set(cinemas.map(c => c.city))].sort()
-    const filtered = activeCity ? cinemas.filter(c => c.city === activeCity) : cinemas
+    const cityKeys = [...new Set(cinemas.map(c => c.cityKey))].sort()
+    const filtered = activeCity ? cinemas.filter(c => c.cityKey === activeCity) : cinemas
 
     if (loading) {
         return (
@@ -106,7 +100,7 @@ export default function Home() {
     if (cinemas.length === 0) {
         return (
             <div className="flex items-center justify-center" style={{ height: '70vh' }}>
-                <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>t('noCinemas')</p>
+                <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>{t('noCinemas')}</p>
             </div>
         )
     }
@@ -125,24 +119,34 @@ export default function Home() {
                 >
                     {t('cityAll')}
                 </button>
-                {cities.map(city => (
+                {cityKeys.map(cityKey  => (
                     <button
-                        key={city}
-                        onClick={() => setActiveCity(city)}
+                        key={cityKey }
+                        onClick={() => setActiveCity(cityKey )}
                         className="shrink-0 px-4 py-1.5 rounded-full text-[13px] font-medium border transition-all"
-                        style={activeCity === city
+                        style={activeCity === cityKey
                             ? { background: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-fg)' }
                             : { borderColor: 'var(--border-strong)', background: 'var(--surface-2)', color: 'var(--fg-muted)' }
                         }
                     >
-                        {city}
+                        {tCity(cityKey)}  {/* ← локализованное название */}
                     </button>
                 ))}
             </div>
 
-            {filtered.map(cinema => (
-                <LazyCinemaRow key={cinema.id} cinema={cinema} />
-            ))}
+            <AnimatePresence mode="wait">
+                <motion.div
+                    key={activeCity ?? 'all'}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    transition={{ duration: 0.15, ease: 'easeOut' }}
+                >
+                    {filtered.map(cinema => (
+                        <LazyCinemaRow key={cinema.id} cinema={cinema} />
+                    ))}
+                </motion.div>
+            </AnimatePresence>
         </div>
     )
 }

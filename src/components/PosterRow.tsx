@@ -426,18 +426,33 @@ function PosterCard({
                 )}
 
                 {/* Пульс (только без hover и когда есть сеансы) */}
+                {/* Индикатор сеансов (только без hover и когда есть сеансы) */}
                 <div
                     className={`absolute top-3 right-3 z-10 transition-opacity duration-200 ${
                         hover || !hasSessions ? 'opacity-0' : 'opacity-100'
                     }`}
                 >
-                    <span className="relative flex items-center justify-center" style={{ width: '6rem', height: '6rem' }}>
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-10"
-                              style={{ background: 'var(--accent)' }} />
-                        <span className="absolute inline-flex rounded-full w-full h-full opacity-20"
-                              style={{ background: 'var(--accent)' }} />
-                        <span className="relative w-2 h-2 rounded-full" style={{ background: 'var(--accent)' }} />
-                    </span>
+                    <div
+                        className="flex items-center gap-1 px-2 py-1 rounded-full border"
+                        style={{
+                            background: isDark ? 'rgba(0,0,0,0.50)' : 'rgba(255,255,255,0.55)',
+                            backdropFilter: 'blur(8px)',
+                            borderColor: 'var(--accent-border)',
+                        }}
+                    >
+                            <span
+                                className="w-3 h-3 rounded-full"
+                                style={{
+                                    background: 'var(--accent)',
+                                    boxShadow: '0 0 6px var(--accent)',
+                                    animation: 'glow-pulse 2s ease-in-out infinite',
+                                    transformOrigin: 'center',
+                                }}
+                            />
+                                            <span className="text-[9px] font-semibold" style={{ color: 'var(--accent)' }}>
+                                {sessions.length}
+                            </span>
+                    </div>
                 </div>
 
                 {/* Рейтинг-пилюля (без hover) */}

@@ -6,10 +6,13 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { db } from '../../firebase.ts'
 import { collection, onSnapshot } from 'firebase/firestore'
 import CartPageLayout from "../../layouts/CartPageLayout.tsx";
+import {Button} from "@nextui-org/react";
+import {useApp} from "../../context/AppContext.tsx";
 
 
 
 export default function Concession() {
+    const { t } = useApp()
     const navigate = useNavigate()
     const { orderId } = useParams()
 
@@ -108,71 +111,89 @@ export default function Concession() {
         <CartPageLayout
             session={sessionInfo}
             sidebar={{
-                content:     sidebarContent,
-                total:       grandTotal,
-                ctaLabel:    `Далі → ${grandTotal}₴`,
-                onCta:       handleContinue,
-                note:        'Можна пропустити цей крок',
+                content:  sidebarContent,
+                total:    grandTotal,
+                ctaLabel: `${t('cartNext')} → ${grandTotal}₴`,
+                onCta:    handleContinue,
+                note:     t('cartSkip'),
             }}
             mobileBar={
-                <div className="fixed bottom-0 inset-x-0 lg:hidden bg-zinc-900/95 backdrop-blur border-t border-white/10 px-4 py-3 flex items-center gap-3 z-30">
+                <div className="fixed bottom-0 inset-x-0 lg:hidden backdrop-blur border-t px-4 py-3 flex items-center gap-3 z-30"
+                     style={{
+                         background:  'color-mix(in srgb, var(--surface) 95%, transparent)',
+                         borderColor: 'var(--border-strong)',
+                     }}>
                     <div className="flex-1 min-w-0">
-                        <p className="text-xs text-zinc-500">{items.length} позицій</p>
-                        <p className="text-base font-bold">{grandTotal}₴</p>
+                        <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
+                            {items.length} {t('cartItems')}
+                        </p>
+                        <p className="text-base font-bold" style={{ color: 'var(--fg)' }}>
+                            {grandTotal}₴
+                        </p>
                     </div>
-                    <button
-                        onClick={handleContinue}
-                        className="px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm transition-colors"
+                    <Button
+                        onPress={handleContinue}
+                        className="px-6 py-2.5 rounded-xl font-semibold text-sm transition-colors"
+                        style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                     >
-                        Далі →
-                    </button>
+                        {t('cartNext')} →
+                    </Button>
                 </div>
             }
         >
-            {/* ── Snack grid ───────────────────────────────────────── */}
-            <div className="flex items-center justify-between mb-6">
-                <h1 className="text-xl font-bold">Snacks & Drinks</h1>
-                <button
-                    onClick={() => navigate(`/cart/${orderId}/checkout`)}
-                    className="text-xs text-zinc-500 hover:text-white transition-colors"
-                >
-                    Пропустити →
-                </button>
-            </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
                 {products.map(product => {
                     const quantity = items.find(i => i.id === product.id)?.quantity ?? 0
-
                     return (
                         <div key={product.id}
-                             className="rounded-2xl border border-white/10 bg-white/5 p-5 flex items-center gap-4">
+                             className="rounded-2xl border p-5 flex items-center gap-4"
+                             style={{
+                                 background:  'var(--surface-2)',
+                                 borderColor: 'var(--border-strong)',
+                             }}>
                             <span className="text-4xl">{product.image}</span>
 
                             <div className="flex-1 min-w-0">
-                                <p className="font-semibold text-sm">{product.name}</p>
-                                <p className="text-zinc-400 text-xs mt-0.5">{product.price}₴</p>
+                                <p className="font-semibold text-sm"
+                                   style={{ color: 'var(--fg)' }}>
+                                    {product.name}
+                                </p>
+                                <p className="text-xs mt-0.5"
+                                   style={{ color: 'var(--fg-muted)' }}>
+                                    {product.price}₴
+                                </p>
                             </div>
 
                             <div className="flex items-center gap-2">
                                 <button
                                     onClick={() => changeQuantity(product, -1)}
-                                    className="w-8 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-semibold text-sm transition-colors"
-                                >
-                                    −
-                                </button>
-                                <span className="w-5 text-center font-semibold text-sm">{quantity}</span>
+                                    className="w-8 h-8 rounded-lg font-semibold text-sm transition-colors"
+                                    style={{
+                                        background: 'var(--surface-3)',
+                                        color:      'var(--fg)',
+                                        border:     '1px solid var(--border-strong)',
+                                    }}
+                                >−</button>
+                                <span className="w-5 text-center font-semibold text-sm"
+                                      style={{ color: 'var(--fg)' }}>
+                        {quantity}
+                    </span>
                                 <button
                                     onClick={() => changeQuantity(product, 1)}
-                                    className="w-8 h-8 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-sm transition-colors"
-                                >
-                                    +
-                                </button>
+                                    className="w-8 h-8 rounded-lg font-semibold text-sm transition-colors"
+                                    style={{
+                                        background: 'var(--accent)',
+                                        color:      'var(--accent-fg)',
+                                    }}
+                                >+</button>
                             </div>
                         </div>
                     )
                 })}
             </div>
+
+
         </CartPageLayout>
     )
 }

@@ -7,6 +7,7 @@ import {
     X, Menu, Home, Film,
     Clapperboard, Tag, Info, Settings,
 } from 'lucide-react'
+import {Button} from "@nextui-org/react";
 
 interface NavItem {
     labelKey: string
@@ -55,19 +56,23 @@ export default function BurgerMenu({ open, onToggle }: BurgerMenuProps) {
 
     return (
         <>
-            {/* ── Burger button (остаётся в navbar) ─────────────────────────── */}
-            <button
+            <Button
+                isIconOnly
+                variant="flat"
                 onClick={onToggle}
                 aria-label={open ? t('menuClose') : t('menuOpen')}
                 aria-expanded={open}
-                className="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border transition-colors"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-2)', color: 'var(--fg)' }}
+                className="shrink-0 w-10 h-10 rounded-xl"
+                style={{
+                    backgroundColor: open
+                        ? 'color-mix(in srgb, var(--accent) 12%, transparent)'
+                        : 'var(--surface-2)',
+                    color: open ? 'var(--accent)' : 'var(--fg-muted)',
+                    border: `var(--border-width, 1px) solid ${open ? 'var(--accent)' : 'var(--border)'}`,
+                }}
             >
-                {open
-                    ? <X    size={18} />
-                    : <Menu size={18} />
-                }
-            </button>
+                {open ? <X size={18} /> : <Menu size={18} />}
+            </Button>
 
             {/* ── Backdrop + Drawer через портал (вне navbar) ───────────────── */}
             {createPortal(

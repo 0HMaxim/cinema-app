@@ -1,29 +1,30 @@
 // DefaultLayout.tsx
 import Navbar from "../components/Layout/Navbar.tsx";
-import {Outlet} from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import CinemaPickerPanel from "../components/Layout/CinemaPickerPanel.tsx";
-import {useApp} from "../context/AppContext.tsx";
-import {useState} from "react";
+import { useApp } from "../context/AppContext.tsx";
+import { useState } from "react";
+import PageTransition from "../components/Layout/PageTransition.tsx";
 
 export default function DefaultLayout() {
-    const { isThemeChanging, showWelcome, setShowWelcome,
+    const { showWelcome, setShowWelcome,
         selectedCinemaId, setSelectedCinemaId,
         cinemas, cinemasLoading } = useApp()
 
     const [selectedCity, setSelectedCity] = useState<string | null>(null)
 
-    // Убери весь useEffect с getDocs — данные уже в контексте
-
     return (
-        <div className="min-h-screen flex flex-col">
-            <Navbar />  {/* без пропсов */}
-            <main className="flex-1 relative">
-                <Outlet />
-                {isThemeChanging && (
-                    <div className="fixed inset-0 z-[9999] pointer-events-none"
-                         style={{ background: 'var(--bg-from)', opacity: 0.15 }} />
-                )}
+        <div className="min-h-screen flex flex-col"
+             style={{ background: 'linear-gradient(135deg, var(--bg-from), var(--bg-to))' }}
+        >
+            <Navbar />
+            <main className="flex-1">
+                <PageTransition>
+                    <Outlet />
+                </PageTransition>
             </main>
+
+
 
             <CinemaPickerPanel
                 mode="modal"

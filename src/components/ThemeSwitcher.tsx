@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
-import { useApp, type Theme, THEME_PRESETS } from '../context/AppContext'
 import { RotateCcw, Sun, Moon, Palette } from 'lucide-react'
+import { useApp, type Theme, THEME_PRESETS } from '../context/AppContext'
+import SizeSlider from "./SizeSlider.tsx";
+
 
 const GRADIENT_PRESETS: Record<Theme, Array<{ label: string; from: string; to: string }>> = {
     light: [
@@ -18,11 +20,6 @@ const GRADIENT_PRESETS: Record<Theme, Array<{ label: string; from: string; to: s
         { label: 'Сталь',  from: '#0a0c10', to: '#0e1018' },
     ],
 }
-
-const ACCENT_PRESETS = [
-    '#facc15', '#f97316', '#ef4444', '#ec4899',
-    '#a855f7', '#3b82f6', '#06b6d4', '#10b981',
-]
 
 const UI_GRADIENT_PRESETS = [
     { label: 'Закат',  value: 'linear-gradient(135deg, #f97316, #ec4899)' },
@@ -46,19 +43,7 @@ const GRADIENT_DIRS = [
     { label: '↗', value: 'to top right' },
 ]
 
-// ─── Цели градиента с локализацией ───────────────────────────────────────────
 type GradientTarget = 'accent' | 'surface' | 'surface2' | 'bg' | 'text' | 'navbar' | 'custom'
-
-const GRADIENT_TARGETS: { value: GradientTarget; label: string }[] = [
-    { value: 'bg',       label: 'Фон'      },
-    { value: 'surface',  label: 'Панели'   },
-    { value: 'surface2', label: 'Карточки' },
-    { value: 'accent',   label: 'Кнопки'   },
-    { value: 'navbar',   label: 'Navbar'   },
-    { value: 'text',     label: 'Текст'    },
-    { value: 'custom',   label: 'Элемент →'},
-]
-
 type Tab = 'presets' | 'bg' | 'accent' | 'ui-gradient'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -92,7 +77,6 @@ function normalizeGradientCss(raw: string): string {
 }
 
 // ─── Ключевые функции применения ──────────────────────────────────────────────
-// Применяет градиент как background сразу ко всем элементам страницы по переменной
 function applyGradientVar(target: Exclude<GradientTarget, 'custom'>, gradient: string) {
     const root = document.documentElement
 
@@ -101,22 +85,14 @@ function applyGradientVar(target: Exclude<GradientTarget, 'custom'>, gradient: s
             const fromAccent = firstColorFromGradient(gradient)
             root.style.setProperty('--accent', fromAccent)
             root.style.setProperty('--accent-fg', luminance(fromAccent) > 0.5 ? '#000' : '#fff')
-            // Применяем градиент напрямую всем элементам с var(--accent) через новую переменную
-            // Кнопки должны использовать --accent-bg-gradient если он задан
             root.style.setProperty('--accent-bg-value', gradient)
-            // Обновляем все inline-style кнопки через CSS-переменную
             document.querySelectorAll<HTMLElement>('[data-accent-bg]').forEach(el => {
                 el.style.background = gradient
             })
             break
         }
-
         case 'surface': {
-            // --surface используется как background панелей (movie card, cinema card, etc.)
-            // Поскольку элементы используют var(--surface), нужно переопределить переменную
-            // Но var() не принимает gradient, поэтому применяем напрямую к элементам
             root.style.setProperty('--surface', firstColorFromGradient(gradient))
-            // Применяем градиент ко всем элементам которые используют --surface
             document.querySelectorAll<HTMLElement>(
                 '[style*="var(--surface)"], .movie-card, .cinema-card'
             ).forEach(el => {
@@ -126,8 +102,6 @@ function applyGradientVar(target: Exclude<GradientTarget, 'custom'>, gradient: s
                     el.style.background = gradient
                 }
             })
-            // Самый надёжный способ — CSS custom property + новый класс
-            // Вставляем <style> тег с переопределением
             upsertStyleTag('surface-gradient', `
                 :root { --surface-override: ${gradient}; }
                 [style*="background: var(--surface)"],
@@ -137,7 +111,6 @@ function applyGradientVar(target: Exclude<GradientTarget, 'custom'>, gradient: s
             `)
             break
         }
-
         case 'surface2': {
             root.style.setProperty('--surface-2', firstColorFromGradient(gradient))
             upsertStyleTag('surface2-gradient', `
@@ -149,7 +122,6 @@ function applyGradientVar(target: Exclude<GradientTarget, 'custom'>, gradient: s
             `)
             break
         }
-
         case 'bg': {
             root.style.setProperty('--bg-gradient', gradient)
             const parsed = parseGradient2(gradient)
@@ -157,7 +129,6 @@ function applyGradientVar(target: Exclude<GradientTarget, 'custom'>, gradient: s
             root.style.setProperty('--bg-to', parsed.to)
             break
         }
-
         case 'navbar': {
             upsertStyleTag('navbar-gradient', `
                 nav, header, [class*="navbar"], [class*="Navbar"] {
@@ -166,22 +137,30 @@ function applyGradientVar(target: Exclude<GradientTarget, 'custom'>, gradient: s
             `)
             break
         }
-
         case 'text': {
             upsertStyleTag('text-gradient', `
-                body, p, span, h1, h2, h3, h4, h5, h6 {
-                    background: ${gradient};
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
-                }
-            `)
-            break
+                 .text-gradient-target {
+                     background: ${gradient};
+                     -webkit-background-clip: text;
+                     -webkit-text-fill-color: transparent;
+                     background-clip: text;
+                 }
+             `)
+            document.querySelectorAll<HTMLElement>(
+                'main p, main h1, main h2, main h3, main h4, main h5, main h6, main li, main a, ' +
+                'main span:not([style]), main label, ' +
+                '[class*="text-"], [class*="font-"], ' +
+                'p:not([style]), h1:not([style]), h2:not([style]), h3:not([style])'
+            ).forEach(el => {
+                if (el.closest('[data-no-text-gradient]')) return
+                if (el.tagName === 'BUTTON' || el.closest('button')) return
+                if (el.style.background || el.style.backgroundColor) return
+                el.classList.add('text-gradient-target')
+            })
         }
     }
 }
 
-/** Создаёт или обновляет <style> тег с заданным id */
 function upsertStyleTag(id: string, css: string) {
     let el = document.getElementById(`theme-override-${id}`) as HTMLStyleElement | null
     if (!el) {
@@ -192,12 +171,10 @@ function upsertStyleTag(id: string, css: string) {
     el.textContent = css
 }
 
-/** Удаляет <style> тег */
 function removeStyleTag(id: string) {
     document.getElementById(`theme-override-${id}`)?.remove()
 }
 
-// ─── Произвольные элементы ────────────────────────────────────────────────────
 const customApplied: Array<{ el: HTMLElement; prevBg: string }> = []
 
 function applyGradientToSelector(selector: string, gradient: string): number {
@@ -220,7 +197,8 @@ function resetGradientFromSelector() {
 
 // ─── Компонент ────────────────────────────────────────────────────────────────
 export default function ThemeSwitcher() {
-    const { theme, toggleTheme, gradients, setGradient, colors, setColor, resetColors, applyPreset } = useApp()
+    const { theme, toggleTheme, gradients, setGradient, colors, setColor, resetColors, applyPreset, t } = useApp()
+
 
     const [open, setOpen] = useState(false)
     const [tab,  setTab]  = useState<Tab>('presets')
@@ -238,9 +216,34 @@ export default function ThemeSwitcher() {
     const ref    = useRef<HTMLDivElement>(null)
     const btnRef = useRef<HTMLButtonElement>(null)
 
+    const [borderWidth, setBorderWidth] = useState(1)
+
+    const applyBorderWidth = (rem: number) => {
+        setBorderWidth(rem)
+        document.documentElement.style.setProperty('--border-width', `${rem}rem`)
+    }
+
     const isDark          = theme === 'dark'
     const currentGradient = gradients[theme]
     const currentColors   = colors[theme]
+
+    // ── Локализованные массивы (внутри компонента, т.к. используют t()) ──────
+    const TAB_LABELS: Record<Tab, string> = {
+        presets:       t('themeTabPresets'),
+        bg:            t('themeTabBg'),
+        accent:        t('themeTabAccent'),
+        'ui-gradient': t('themeTabGradient'),
+    }
+
+    const GRADIENT_TARGETS: { value: GradientTarget; label: string }[] = [
+        { value: 'bg',       label: t('themeGradBg')      },
+        { value: 'surface',  label: t('themeGradSurface')  },
+        { value: 'surface2', label: t('themeGradCards')    },
+        { value: 'accent',   label: t('themeGradButtons')  },
+        { value: 'navbar',   label: t('themeGradNavbar')   },
+        { value: 'text',     label: t('themeGradText')     },
+        { value: 'custom',   label: t('themeGradCustom')   },
+    ]
 
     useEffect(() => {
         const handler = (e: MouseEvent) => {
@@ -257,8 +260,8 @@ export default function ThemeSwitcher() {
         try {
             const count = document.querySelectorAll(customSelector).length
             setSelectorCount(count)
-            setSelectorError(count === 0 ? 'Элементы не найдены' : '')
-        } catch { setSelectorCount(0); setSelectorError('Невалидный селектор') }
+            setSelectorError(count === 0 ? t('themeGradNotFound') : '')
+        } catch { setSelectorCount(0); setSelectorError(t('themeGradInvalid')) }
     }, [customSelector, gradTarget, open])
 
     const openPicker = () => {
@@ -280,6 +283,13 @@ export default function ThemeSwitcher() {
             setSelectorCount(applyGradientToSelector(customSelector, css))
         } else {
             applyGradientVar(gradTarget, css)
+            // Синхронизируем цвет текста в стейт
+            if (gradTarget === 'text') {
+                setColor(theme, { fg: firstColorFromGradient(css) })
+            }
+            if (gradTarget === 'accent') {
+                setColor(theme, { accent: firstColorFromGradient(css) })
+            }
         }
     }
 
@@ -308,34 +318,75 @@ export default function ThemeSwitcher() {
                 break
             case 'text':
                 removeStyleTag('text-gradient')
+                document.querySelectorAll('.text-gradient-target').forEach(el =>
+                    el.classList.remove('text-gradient-target')
+                )
                 break
         }
     }
 
     return (
-        <div ref={ref} className="relative flex items-center gap-1">
+        <div ref={ref} className="relative flex items-center gap-1" data-no-text-gradient>
 
-            <button
-                onClick={toggleTheme}
-                className="w-9 h-9 rounded-xl flex items-center justify-center border transition-all hover:scale-105 active:scale-95"
-                style={{ border: '1px solid var(--border-strong)', background: 'var(--surface-2)', color: isDark ? '#fde047' : '#6b7280' }}
-                title={isDark ? 'Светлая тема' : 'Тёмная тема'}
-            >
-                {isDark ? <Sun size={15} /> : <Moon size={15} />}
-            </button>
 
-            <button
-                ref={btnRef}
-                onClick={openPicker}
-                className="w-7 h-7 rounded-lg border-2 transition-all hover:scale-110 active:scale-95"
-                style={{
-                    background: `linear-gradient(135deg, ${currentGradient.from}, ${currentGradient.to})`,
-                    borderColor: open ? 'var(--accent)' : 'var(--border-strong)',
-                    outline: open ? '2px solid var(--accent)' : 'none',
-                    outlineOffset: 1,
-                }}
-                title="Настроить тему"
-            />
+            <SizeSlider initial={1} min={0.75} max={10} onChange={() => {}}>
+                {({ size, ref, onMouseEnter, onMouseLeave }) => (
+                    <button
+                        ref={(el) => {
+                            (ref as React.MutableRefObject<HTMLButtonElement | null>).current = el
+                        }}
+                        onClick={toggleTheme}
+                        onMouseEnter={onMouseEnter}
+                        onMouseLeave={onMouseLeave}
+                        className="ripple rounded-[3rem] flex items-center justify-center
+               hover:scale-105 active:scale-95 transition-all duration-500"
+                        style={{
+                            width: `${size * 1.8}rem`,
+                            height: `${size * 1.8}rem`,
+                            border: '1px solid var(--border-strong)',
+                            background: 'var(--surface-2)',
+                            color: isDark ? 'var(--accent)' : 'var(--fg-muted)',
+                        }}
+                        title={isDark ? t('themeLight') : t('themeDark')}
+                    >
+                        <div
+                            className="transition-transform duration-300 ease-out pointer-events-none"
+                            style={{ transform: isDark ? 'rotate(0deg)' : 'rotate(-90deg)' }}
+                        >
+                            {isDark
+                                ? <Sun size={`${size}rem`} strokeWidth={2} />
+                                : <Moon size={`${size}rem`} strokeWidth={2} />
+                            }
+                        </div>
+                    </button>
+                )}
+            </SizeSlider>
+
+
+            <SizeSlider initial={1} min={0.75} max={10} onChange={() => {}}>
+                {({ size, ref, onMouseEnter, onMouseLeave }) => (
+                    <button
+                        ref={(el) => {
+                            (ref as React.MutableRefObject<HTMLButtonElement | null>).current = el
+                            btnRef.current = el
+                        }}
+                        onClick={openPicker}
+                        onMouseEnter={onMouseEnter}
+                        onMouseLeave={onMouseLeave}
+                        className="ripple rounded-[3rem] flex items-center justify-center
+               hover:scale-105 active:scale-95 transition-all duration-200"
+                        style={{
+                            width: `${size* 1.8}rem`,
+                            height: `${size* 1.8}rem`,
+                            background: `linear-gradient(135deg, ${currentGradient.from}, ${currentGradient.to})`,
+                            borderColor: open ? 'var(--accent)' : 'var(--border-strong)',
+                            boxShadow: open ? '0 0 0 2px var(--accent)' : 'none',
+                        }}
+                    >
+                        <Moon size={`${size}rem`} strokeWidth={2} />
+                    </button>
+                )}
+            </SizeSlider>
 
             {open && (
                 <div
@@ -352,38 +403,39 @@ export default function ThemeSwitcher() {
                         <div className="flex items-center gap-2">
                             <Palette size={13} style={{ color: 'var(--accent)' }} />
                             <span className="text-xs font-semibold" style={{ color: 'var(--fg)' }}>
-                                {isDark ? '🌙 Тёмная' : '☀️ Светлая'} тема
+                                {isDark ? `🌙 ${t('themeDark')}` : `☀️ ${t('themeLight')}`}
                             </span>
                         </div>
                         <button
                             onClick={() => {
                                 resetColors(theme)
-                                // Сбрасываем все style-теги
                                 ;['surface-gradient','surface2-gradient','navbar-gradient','text-gradient'].forEach(removeStyleTag)
-                                const root = document.documentElement
-                                root.style.removeProperty('--bg-gradient')
+                                document.querySelectorAll('.text-gradient-target').forEach(el =>  // ← добавь
+                                    el.classList.remove('text-gradient-target')
+                                )
+                                document.documentElement.style.removeProperty('--bg-gradient')
                             }}
                             className="flex items-center gap-1 text-[10px] px-2 py-1 rounded-lg hover:opacity-80"
                             style={{ color: 'var(--fg-muted)', background: 'var(--surface-2)' }}
                         >
-                            <RotateCcw size={10} /> Сброс
+                            <RotateCcw size={10} /> {t('themeReset')}
                         </button>
                     </div>
 
                     {/* Табы */}
                     <div className="flex border-b" style={{ borderColor: 'var(--border)' }}>
-                        {(['presets', 'bg', 'accent', 'ui-gradient'] as Tab[]).map(t => (
+                        {(['presets', 'bg', 'accent', 'ui-gradient'] as Tab[]).map(tabKey => (
                             <button
-                                key={t}
-                                onClick={() => setTab(t)}
+                                key={tabKey}
+                                onClick={() => setTab(tabKey)}
                                 className="flex-1 py-2 text-[10px] font-semibold uppercase tracking-wider transition-colors"
                                 style={{
-                                    color: tab === t ? 'var(--accent)' : 'var(--fg-muted)',
-                                    borderBottom: tab === t ? '2px solid var(--accent)' : '2px solid transparent',
+                                    color: tab === tabKey ? 'var(--accent)' : 'var(--fg-muted)',
+                                    borderBottom: tab === tabKey ? '2px solid var(--accent)' : '2px solid transparent',
                                     background: 'transparent',
                                 }}
                             >
-                                {t === 'presets' ? 'Темы' : t === 'bg' ? 'Фон' : t === 'accent' ? 'Цвета' : 'Градиент'}
+                                {TAB_LABELS[tabKey]}
                             </button>
                         ))}
                     </div>
@@ -397,7 +449,7 @@ export default function ThemeSwitcher() {
                                     <div key={themeGroup}>
                                         <p className="text-[10px] uppercase tracking-widest mb-3"
                                            style={{ color: 'var(--fg-subtle)' }}>
-                                            {themeGroup === 'light' ? '☀️ Светлые' : '🌙 Тёмные'}
+                                            {themeGroup === 'light' ? `☀️ ${t('themeLight')}` : `🌙 ${t('themeDark')}`}
                                         </p>
                                         <div className="flex flex-col gap-2">
                                             {THEME_PRESETS.filter(p => p.theme === themeGroup).map(preset => {
@@ -456,7 +508,9 @@ export default function ThemeSwitcher() {
                         {tab === 'bg' && (
                             <>
                                 <div>
-                                    <p className="text-[10px] uppercase tracking-widest mb-2" style={{ color: 'var(--fg-subtle)' }}>Пресеты фона</p>
+                                    <p className="text-[10px] uppercase tracking-widest mb-2" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeBgPresets')}
+                                    </p>
                                     <div className="flex flex-wrap gap-2">
                                         {GRADIENT_PRESETS[theme].map(p => {
                                             const active = p.from === currentGradient.from && p.to === currentGradient.to
@@ -479,9 +533,9 @@ export default function ThemeSwitcher() {
                                     </div>
                                 </div>
                                 <div className="flex flex-col gap-2.5 pt-2">
-                                    <ColorRow label="Начало" value={currentGradient.from}
+                                    <ColorRow label={t('themeBgFrom')} value={currentGradient.from}
                                               onChange={v => setGradient(theme, { ...currentGradient, from: v })} />
-                                    <ColorRow label="Конец"  value={currentGradient.to}
+                                    <ColorRow label={t('themeBgTo')}   value={currentGradient.to}
                                               onChange={v => setGradient(theme, { ...currentGradient, to: v })} />
                                 </div>
                             </>
@@ -489,44 +543,108 @@ export default function ThemeSwitcher() {
 
                         {/* ── Таб: Цвета ── */}
                         {tab === 'accent' && (
-                            <>
-                                <div>
-                                    <p className="text-[10px] uppercase tracking-widest mb-2" style={{ color: 'var(--fg-subtle)' }}>Акцент (кнопки, ссылки)</p>
-                                    <div className="flex flex-wrap gap-2 mb-2.5">
-                                        {ACCENT_PRESETS.map(color => {
-                                            const active = currentColors.accent === color
-                                            return (
-                                                <button key={color} onClick={() => setColor(theme, { accent: color })}
-                                                        className="w-7 h-7 rounded-lg transition-all hover:scale-110"
-                                                        style={{
-                                                            background: color,
-                                                            border: active ? '2px solid var(--fg)' : '2px solid transparent',
-                                                            outline: active ? '1px solid var(--fg)' : 'none',
-                                                            outlineOffset: 1,
-                                                        }} />
-                                            )
-                                        })}
-                                    </div>
-                                    <ColorRow label="Акцент" value={currentColors.accent}
+                            <div className="flex flex-col gap-4">
+
+                                {/* Акцент */}
+                                <div className="flex flex-col gap-2.5">
+                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeAccentTitle')}
+                                    </p>
+                                    <ColorRow label={t('themeTabAccent')} value={currentColors.accent}
                                               onChange={v => setColor(theme, { accent: v })} />
                                 </div>
 
+                                {/* Строки деталей (MoviePage) */}
                                 <div className="flex flex-col gap-2.5">
-                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>Панели (карточки фильмов)</p>
-                                    <ColorRow label="Панель"   value={currentColors.surface}
-                                              onChange={v => setColor(theme, { surface: v })} />
-                                    <ColorRow label="Подложка" value={currentColors.surface2}
-                                              onChange={v => setColor(theme, { surface2: v })} />
+                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>
+                                        Строки деталей
+                                    </p>
+                                    <ColorRow
+                                        label="Label / Icon"
+                                        value={currentColors.detailLabel ?? currentColors.fgMuted}
+                                        onChange={v => {
+                                            setColor(theme, { detailLabel: v })
+                                            document.documentElement.style.setProperty('--detail-label-color', v)
+                                            document.documentElement.style.setProperty('--detail-icon-color', v)
+                                        }}
+                                    />
+                                    <ColorRow
+                                        label="Значение"
+                                        value={currentColors.detailValue ?? currentColors.fg}
+                                        onChange={v => {
+                                            setColor(theme, { detailValue: v })
+                                            document.documentElement.style.setProperty('--detail-value-color', v)
+                                        }}
+                                    />
                                 </div>
 
+                                {/* Фоны */}
                                 <div className="flex flex-col gap-2.5">
-                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>Текст</p>
-                                    <ColorRow label="Основной"    value={currentColors.fg}
-                                              onChange={v => setColor(theme, { fg: v })} />
-                                    <ColorRow label="Приглушён." value={currentColors.fgMuted}
-                                              onChange={v => setColor(theme, { fgMuted: v })} />
+                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeSurface')}
+                                    </p>
+                                    <ColorRow label={t('themePanel')} value={currentColors.surface}
+                                              onChange={v => setColor(theme, { surface: v })} />
+                                    <ColorRow label={t('themePanels')} value={currentColors.surface2}
+                                              onChange={v => setColor(theme, { surface2: v })} />
+                                    <ColorRow label="Surface 3"         value={currentColors.surface3}   // ← добавь
+                                              onChange={v => setColor(theme, { surface3: v })} />
                                 </div>
-                            </>
+
+                                {/* Текст */}
+                                <div className="flex flex-col gap-2.5">
+                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeText')}
+                                    </p>
+                                    <ColorRow label={t('themeTextMain')} value={currentColors.fg}
+                                              onChange={v => setColor(theme, { fg: v })} />
+                                    <ColorRow label={t('themeTextMuted')} value={currentColors.fgMuted}
+                                              onChange={v => setColor(theme, { fgMuted: v })} />
+                                    <ColorRow label="Subtle"              value={currentColors.fgSubtle}  // ← добавь
+                                              onChange={v => setColor(theme, { fgSubtle: v })} />
+                                    <ColorRow label="Placeholder" value={currentColors.placeholder}
+                                              onChange={v => setColor(theme, { placeholder: v })} />
+                                </div>
+
+
+
+                                {/* Бордеры */}
+                                <div className="flex flex-col gap-2.5">
+                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeBorders')}
+                                    </p>
+                                    <ColorRow label={t('themeBorder')} value={currentColors.border}
+                                              onChange={v => setColor(theme, { border: v })} />
+                                    <ColorRow label={t('themeBorderStrong')} value={currentColors.borderStrong}
+                                              onChange={v => setColor(theme, { borderStrong: v })} />
+
+                                    {/* Ширина бордера */}
+                                        <div className="flex items-center gap-2.5 mt-1">
+                                            <span className="text-xs w-20 shrink-0" style={{ color: 'var(--fg-muted)' }}>
+                                                Ширина
+                                            </span>
+                                        <div className="flex gap-1">
+                                            {[0.125, 0.3, 0.5, 0.75].map(rem => (
+                                                <button
+                                                    key={rem}
+                                                    onClick={() => applyBorderWidth(rem)}
+                                                    className="w-8 h-8 rounded-lg text-[11px] font-semibold border transition-all hover:scale-105 active:scale-95"
+                                                    style={{
+                                                        background:    borderWidth === rem ? 'var(--accent-bg)' : 'var(--surface-2)',
+                                                        borderColor:   borderWidth === rem ? 'var(--accent)' : 'var(--border)',
+                                                        color:         borderWidth === rem ? 'var(--accent)' : 'var(--fg-muted)',
+                                                        outline:       borderWidth === rem ? '2px solid var(--accent)' : 'none',
+                                                        outlineOffset: 1,
+                                                    }}
+                                                >
+                                                    {rem}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+
+                            </div>
                         )}
 
                         {/* ── Таб: UI Градиент ── */}
@@ -534,7 +652,9 @@ export default function ThemeSwitcher() {
                             <>
                                 {/* Куда применить */}
                                 <div>
-                                    <p className="text-[10px] uppercase tracking-widest mb-2" style={{ color: 'var(--fg-subtle)' }}>Применить к</p>
+                                    <p className="text-[10px] uppercase tracking-widest mb-2" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeGradTarget')}
+                                    </p>
                                     <div className="grid grid-cols-4 gap-1">
                                         {GRADIENT_TARGETS.map(tgt => (
                                             <button
@@ -557,7 +677,7 @@ export default function ThemeSwitcher() {
                                 {gradTarget === 'custom' && (
                                     <div>
                                         <p className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: 'var(--fg-subtle)' }}>
-                                            CSS-селектор
+                                            {t('themeGradSelector')}
                                         </p>
                                         <input
                                             type="text"
@@ -572,14 +692,16 @@ export default function ThemeSwitcher() {
                                             }}
                                         />
                                         <p className="text-[9px] mt-1" style={{ color: selectorError ? '#ef4444' : 'var(--fg-subtle)' }}>
-                                            {selectorError || (customSelector ? `Найдено: ${selectorCount} эл.` : 'Введите CSS-селектор')}
+                                            {selectorError || (customSelector ? `${t('themeGradFound')}: ${selectorCount}` : t('themeGradSelector'))}
                                         </p>
                                     </div>
                                 )}
 
                                 {/* Пресеты */}
                                 <div>
-                                    <p className="text-[10px] uppercase tracking-widest mb-2" style={{ color: 'var(--fg-subtle)' }}>Пресеты</p>
+                                    <p className="text-[10px] uppercase tracking-widest mb-2" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeGradPresets')}
+                                    </p>
                                     <div className="flex flex-wrap gap-1.5">
                                         {UI_GRADIENT_PRESETS.map(p => {
                                             const parsed = parseGradient2(p.value)
@@ -602,9 +724,13 @@ export default function ThemeSwitcher() {
 
                                 {/* Конструктор */}
                                 <div className="flex flex-col gap-2.5">
-                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>Конструктор (2 цвета)</p>
+                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeGradBuilder')}
+                                    </p>
                                     <div>
-                                        <p className="text-[9px] mb-1.5" style={{ color: 'var(--fg-subtle)' }}>Направление</p>
+                                        <p className="text-[9px] mb-1.5" style={{ color: 'var(--fg-subtle)' }}>
+                                            {t('themeGradDir')}
+                                        </p>
                                         <div className="flex gap-1 flex-wrap">
                                             {GRADIENT_DIRS.map(d => (
                                                 <button
@@ -622,19 +748,19 @@ export default function ThemeSwitcher() {
                                             ))}
                                         </div>
                                     </div>
-                                    <ColorRow label="От" value={gradFrom} onChange={v => { setGradFrom(v); setGradCss('') }} />
-                                    <ColorRow label="До" value={gradTo}   onChange={v => { setGradTo(v);   setGradCss('') }} />
+                                    <ColorRow label={t('themeGradFrom')} value={gradFrom} onChange={v => { setGradFrom(v); setGradCss('') }} />
+                                    <ColorRow label={t('themeGradTo')}   value={gradTo}   onChange={v => { setGradTo(v);   setGradCss('') }} />
                                 </div>
 
                                 {/* Свой CSS */}
                                 <div>
                                     <p className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: 'var(--fg-subtle)' }}>
-                                        Свой CSS <span style={{ fontWeight: 400 }}>(3+ стопа, webkit тоже)</span>
+                                        {t('themeGradCustomCss')} <span style={{ fontWeight: 400 }}>(3+ стопа, webkit тоже)</span>
                                     </p>
                                     <textarea
                                         value={gradCss}
                                         onChange={e => setGradCss(e.target.value)}
-                                        placeholder={`linear-gradient(90deg, #4a98f7, #2564b4, #04080c)`}
+                                        placeholder="linear-gradient(90deg, #4a98f7, #2564b4, #04080c)"
                                         rows={3}
                                         className="w-full rounded-lg px-3 py-1.5 text-[11px] font-mono outline-none resize-none"
                                         style={{
@@ -652,7 +778,9 @@ export default function ThemeSwitcher() {
 
                                 {/* Превью + Apply */}
                                 <div className="flex flex-col gap-2">
-                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>Превью</p>
+                                    <p className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--fg-subtle)' }}>
+                                        {t('themeGradPreview')}
+                                    </p>
                                     <div className="w-full h-10 rounded-xl border"
                                          style={{ background: previewCss, borderColor: 'var(--border)' }} />
                                     <div className="flex gap-2">
@@ -662,7 +790,7 @@ export default function ThemeSwitcher() {
                                             className="flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
                                             style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                                         >
-                                            Применить{gradTarget === 'custom' && selectorCount > 0 ? ` (${selectorCount})` : ''}
+                                            {t('themeGradApply')}{gradTarget === 'custom' && selectorCount > 0 ? ` (${selectorCount})` : ''}
                                         </button>
                                         <button
                                             onClick={resetUiGradient}

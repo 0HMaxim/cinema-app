@@ -1,92 +1,103 @@
 // src/pages/cart/Checkout.tsx
-
 import { useMemo, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { doc, setDoc } from 'firebase/firestore'
-import { db } from '../../firebase.ts'
+import { httpsCallable } from 'firebase/functions'
+import { db, functions } from '../../firebase.ts'
 import type { Order } from '../../models/order.ts'
-import CartLayout from "../../layouts/CartPageLayout.tsx";
+import CartLayout from '../../layouts/CartPageLayout.tsx'
+import { useApp } from '../../context/AppContext.tsx'
 
 interface SelectedSeat {
     row: number; seat: number; category: string; price: number; label: string
 }
+interface Cart { cinemaId: string; sessionId: string; seats: SelectedSeat[] }
+
+const read = <T,>(key: string, fallback: T): T => {
+    try {
+        const raw = sessionStorage.getItem(key)
+        return raw ? (JSON.parse(raw) as T) : fallback
+    } catch {
+        return fallback
+    }
+}
+
+function Field(props: React.InputHTMLAttributes<HTMLInputElement>) {
+    return (
+        <input
+            {...props}
+            className="w-full rounded-xl px-4 py-3 text-sm outline-none transition-colors
+                       bg-[var(--surface-2)] border border-[var(--border-strong)]
+                       text-[var(--fg)] placeholder:text-[var(--fg-muted)]
+                       focus:border-[var(--accent)]"
+        />
+    )
+}
 
 export default function Checkout() {
+    const { t } = useApp()
     const { orderId } = useParams()
-    const navigate    = useNavigate()
 
-    const [name,          setName]          = useState('')
-    const [email,         setEmail]         = useState('')
-    const [phone,         setPhone]         = useState('')
-    const [paymentMethod, setPaymentMethod] = useState<'card' | 'applepay'>('card')
-    const [saving,        setSaving]        = useState(false)
+    const [name,   setName]   = useState('')
+    const [email,  setEmail]  = useState('')
+    const [phone,  setPhone]  = useState('')
+    const [saving, setSaving] = useState(false)
+    const [error,  setError]  = useState<string | null>(null)
 
-    const cart = useMemo(() => {
-        const raw = sessionStorage.getItem('cart_seats')
-        return raw
-            ? JSON.parse(raw) as { cinemaId: string; sessionId: string; seats: SelectedSeat[] }
-            : null
-    }, [])
+    const cart        = useMemo(() => read<Cart | null>('cart_seats', null), [])
+    const concessions = useMemo(() => read<any[]>('cart_concessions', []), [])
+    const sessionMeta = useMemo(() => read<any>('cart_session_meta', null), [])
 
-    const concessions = useMemo(() => {
-        const raw = sessionStorage.getItem('cart_concessions')
-        return raw ? JSON.parse(raw) : []
-    }, [])
+    const ticketsTotal = cart?.seats.reduce((s, x) => s + x.price, 0) ?? 0
+    const snacksTotal  = concessions.reduce((s, i) => s + i.price * i.quantity, 0)
+    const grandTotal   = ticketsTotal + snacksTotal
 
-    const sessionMeta = useMemo(() => {
-        const raw = sessionStorage.getItem('cart_session_meta')
-        return raw ? JSON.parse(raw) : null
-    }, [])
-
-    const ticketsTotal  = cart?.seats.reduce((sum, s) => sum + s.price, 0) ?? 0
-    const snacksTotal   = concessions.reduce((sum: number, i: any) => sum + i.price * i.quantity, 0)
-    const grandTotal    = ticketsTotal + snacksTotal
-
-    async function handleContinue() {
-        if (!name || !email || !phone) { alert('Заповніть усі поля'); return }
-        if (!cart) return
+    async function handlePay() {
+        if (!name || !email || !phone) { alert(t('checkoutFillAll')); return }
+        if (!cart || saving) return
 
         setSaving(true)
+        setError(null)
         try {
-            const orderId_ = crypto.randomUUID()
-
+            // 1. заказ со статусом pending
+            const id = crypto.randomUUID()
             const order: Order = {
-                id:            orderId_,
-                cinemaId:      cart.cinemaId,
-                sessionId:     cart.sessionId,
-                customer:      { name, email, phone },
-                tickets:       cart.seats.map(s => ({
-                    row:      s.row,
-                    seat:     s.seat,
-                    category: s.category as any,
-                    price:    s.price,
+                id,
+                cinemaId:  cart.cinemaId,
+                sessionId: cart.sessionId,
+                customer:  { name, email, phone },
+                tickets:   cart.seats.map(s => ({
+                    row: s.row, seat: s.seat, category: s.category as any, price: s.price,
                 })),
-                concessions:   concessions,
+                concessions,
                 total:         grandTotal,
-                paymentMethod,
+                paymentMethod: 'mono',
                 status:        'pending',
                 createdAt:     Date.now(),
             }
+            await setDoc(doc(db, 'orders', id), order)
 
-            await setDoc(doc(db, 'orders', orderId_), order)
+            // 2. сервер создаёт счёт в monobank
+            const create = httpsCallable<
+                { orderId: string; method: 'mono'; origin: string },
+                { kind: 'redirect'; url: string }
+            >(functions, 'createPayment')
 
-            // Чистимо кошик
-            sessionStorage.removeItem('cart_seats')
-            sessionStorage.removeItem('cart_concessions')
-            sessionStorage.removeItem('cart_session_meta')
-
-            navigate(`/cart/${orderId_}/success`)
+            sessionStorage.setItem('cart_route_id', orderId ?? '')
+            const { data } = await create({ orderId: id, method: 'mono', origin: window.location.origin })
+            // 3. уходим на страницу оплаты monobank
+            //    (корзину очищай на странице успеха, когда заказ станет paid)
+            window.location.href = data.url
         } catch (e) {
             console.error(e)
-            alert('Помилка збереження замовлення')
-        } finally {
+            setError(t('checkoutError'))
             setSaving(false)
         }
     }
 
     if (!cart) return (
-        <div className="max-w-4xl mx-auto p-6 text-center text-zinc-500">
-            Замовлення не знайдено
+        <div className="max-w-4xl mx-auto p-6 text-center" style={{ color: 'var(--fg-muted)' }}>
+            {t('checkoutNotFound')}
         </div>
     )
 
@@ -94,19 +105,23 @@ export default function Checkout() {
         <>
             {cart.seats.map(seat => (
                 <div key={`${seat.row}_${seat.seat}`}
-                     className="flex justify-between text-sm py-1 border-b border-white/5">
-                    <span className="font-mono font-semibold">{seat.label}</span>
-                    <span className="text-zinc-300">{seat.price}₴</span>
+                     className="flex justify-between text-sm py-1 border-b"
+                     style={{ borderColor: 'var(--border)' }}>
+                    <span className="font-mono font-semibold" style={{ color: 'var(--fg)' }}>
+                        {seat.label}
+                    </span>
+                    <span style={{ color: 'var(--fg-muted)' }}>{seat.price}₴</span>
                 </div>
             ))}
             {concessions.length > 0 && (
                 <>
-                    <div className="border-t border-white/10 my-2" />
+                    <div className="border-t my-2" style={{ borderColor: 'var(--border)' }} />
                     {concessions.map((item: any) => (
                         <div key={item.id}
-                             className="flex justify-between text-sm py-1 border-b border-white/5">
-                            <span className="text-zinc-300">{item.name} × {item.quantity}</span>
-                            <span className="text-zinc-300">{item.price * item.quantity}₴</span>
+                             className="flex justify-between text-sm py-1 border-b"
+                             style={{ borderColor: 'var(--border)' }}>
+                            <span style={{ color: 'var(--fg-muted)' }}>{item.name} × {item.quantity}</span>
+                            <span style={{ color: 'var(--fg-muted)' }}>{item.price * item.quantity}₴</span>
                         </div>
                     ))}
                 </>
@@ -131,57 +146,64 @@ export default function Checkout() {
             sidebar={{
                 content:     sidebarContent,
                 total:       grandTotal,
-                ctaLabel:    saving ? 'Збереження...' : 'Перейти до оплати',
-                onCta:       handleContinue,
+                ctaLabel:    saving ? t('checkoutSaving') : `${t('checkoutPay')} ${grandTotal}₴`,
+                onCta:       handlePay,
                 ctaDisabled: !name || !email || !phone || saving,
             }}
         >
-
-
             <div className="space-y-6">
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-6 space-y-4">
-                    <h1 className="text-lg font-bold">Дані покупця</h1>
-                    <input
-                        type="text" placeholder="Ім'я" value={name}
-                        onChange={e => setName(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/30 transition-colors"
-                    />
-                    <input
-                        type="email" placeholder="Email" value={email}
-                        onChange={e => setEmail(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/30 transition-colors"
-                    />
-                    <input
-                        type="tel" placeholder="Телефон" value={phone}
-                        onChange={e => setPhone(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-white/30 transition-colors"
-                    />
+
+                {/* Данные покупателя */}
+                <div className="rounded-2xl border p-6 space-y-4"
+                     style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)' }}>
+                    <h1 className="text-lg font-bold" style={{ color: 'var(--fg)' }}>
+                        {t('checkoutCustomer')}
+                    </h1>
+                    <Field type="text"  placeholder={t('checkoutName')}  value={name}  onChange={e => setName(e.target.value)}  autoComplete="name" />
+                    <Field type="email" placeholder="Email"              value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
+                    <Field type="tel"   placeholder={t('checkoutPhone')} value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" />
                 </div>
 
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-6 space-y-3">
-                    <h2 className="text-lg font-semibold">Спосіб оплати</h2>
+                {/* Оплата: monobank (карта, Apple Pay, Google Pay, mono pay на его странице) */}
+                <div className="rounded-2xl border p-6 space-y-3"
+                     style={{ background: 'var(--surface)', borderColor: 'var(--border-strong)' }}>
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
+                            {t('checkoutPaymentMethod')}
+                        </h2>
+                        <span className="text-xs" style={{ color: 'var(--fg-muted)' }}>
+                            🔒 {t('checkoutSecure')}
+                        </span>
+                    </div>
 
-                    <label className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-colors ${paymentMethod === 'card' ? 'border-red-600/60 bg-red-600/10' : 'border-white/10 hover:border-white/20'}`}>
-                        <input type="radio" className="accent-red-600"
-                               checked={paymentMethod === 'card'}
-                               onChange={() => setPaymentMethod('card')} />
-                        <div>
-                            <p className="text-sm font-semibold">Банківська карта</p>
-                            <p className="text-xs text-zinc-500 mt-0.5">Visa, Mastercard</p>
+                    <div className="flex items-center gap-4 p-4 rounded-xl border"
+                         style={{
+                             borderColor: 'var(--accent)',
+                             background:  'color-mix(in srgb, var(--accent) 8%, transparent)',
+                             boxShadow:   '0 0 0 1px var(--accent)',
+                         }}>
+                        <div className="min-w-0">
+                            <p className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>Debit Card </p>
+                            <p className="text-xs mt-0.5" style={{ color: 'var(--fg-muted)' }}>
+                                Visa, Mastercard, Apple Pay, Google Pay, mono pay
+                            </p>
                         </div>
-                        <span className="ml-auto text-xl">💳</span>
-                    </label>
+                        <span className="ml-auto px-2 py-1 rounded-md text-[11px] font-bold leading-none
+                                         bg-black text-white border border-white/20">
+                            mono
+                        </span>
+                    </div>
 
-                    <label className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-colors ${paymentMethod === 'applepay' ? 'border-red-600/60 bg-red-600/10' : 'border-white/10 hover:border-white/20'}`}>
-                        <input type="radio" className="accent-red-600"
-                               checked={paymentMethod === 'applepay'}
-                               onChange={() => setPaymentMethod('applepay')} />
-                        <div>
-                            <p className="text-sm font-semibold">Apple Pay</p>
-                            <p className="text-xs text-zinc-500 mt-0.5">Швидка оплата</p>
-                        </div>
-                        <span className="ml-auto text-xl"></span>
-                    </label>
+                    {error && (
+                        <p role="alert"
+                           className="rounded-xl px-4 py-3 text-sm border border-red-500/30 bg-red-500/10 text-red-500">
+                            {error}
+                        </p>
+                    )}
+
+                    <p className="text-xs text-center pt-1" style={{ color: 'var(--fg-muted)' }}>
+                        {t('checkoutRedirectNote')}
+                    </p>
                 </div>
             </div>
         </CartLayout>

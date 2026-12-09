@@ -15,6 +15,7 @@ import SeatPlan    from './pages/cart/Seatplan.tsx'
 import Checkout    from './pages/cart/Checkout.tsx'
 import Concession  from './pages/cart/Concession.tsx'
 import {HashRouter, Route, Routes} from "react-router-dom";
+import Success from "./pages/cart/Success.tsx";
 // в AppContext — добавь в стейт
 
 export default function App() {
@@ -36,6 +37,7 @@ export default function App() {
                     </Route>
 
                     <Route element={<DefaultLayout />}>
+                        <Route path="/cart/:orderId/success" element={<Success />} />
                         <Route path="/movie/:id"  element={<MoviePage />} />
                         <Route path="/cinema/:id" element={<CinemaPage />} />
                         <Route path="/cinemas"    element={<Cinemas />} />

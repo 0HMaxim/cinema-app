@@ -9,6 +9,7 @@ import CreateCinemaModal from "../../components/admin/CreateCinemaModal.tsx";
 import type {Cinema} from "../../models/cinema.ts";
 import type {Hall} from "../../models/hall.ts";
 import CityPickerModal from "../../components/admin/CityPickerModal.tsx";
+import {useApp} from "../../context/AppContext.tsx";
 
 const FORMATS = ['IMAX L 2D', 'IMAX 3D', 'SDH', 'ATMOS LUX', 'LUX SDH', 'CHILL OUT', 'ScreenX', 'Dolby Atmos']
 
@@ -20,6 +21,8 @@ export default function CinemaAdmin() {
     const [editingHall, setEditingHall] = useState<Hall | null>(null)
     const [showCreate,  setShowCreate]  = useState(false)  // ← переименовал
     const [tab,         setTab]         = useState<'halls' | 'sessions' | 'concession'>('halls')
+
+    const { tCity } =useApp();
 
     const [editCity, setEditCity] = useState(false)
 
@@ -54,15 +57,16 @@ export default function CinemaAdmin() {
 
     const onSaveHall = async (hall: Hall) => {
         if (!selected) return
-        const exists = selected.halls.some(h => h.id === hall.id)
-        const halls = exists ? selected.halls.map(h => h.id === hall.id ? hall : h) : [...selected.halls, hall]
+        const currentHalls = selected.halls ?? []
+        const exists = currentHalls.some(h => h.id === hall.id)
+        const halls = exists ? currentHalls.map(h => h.id === hall.id ? hall : h) : [...currentHalls, hall]
         await updateCinema({ ...selected, halls })
         setEditingHall(null)
     }
 
     const onDeleteHall = async (hallId: string) => {
         if (!selected) return
-        await updateCinema({ ...selected, halls: selected.halls.filter(h => h.id !== hallId) })
+        await updateCinema({ ...selected, halls: (selected.halls ?? []).filter(h => h.id !== hallId) })
     }
 
     const onNewHall = (): Hall => ({ id: crypto.randomUUID(), name: '', format: FORMATS[0], seats: generateSeats(8, 14) })
@@ -125,10 +129,10 @@ export default function CinemaAdmin() {
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
                                             <p className="font-semibold text-sm truncate">{cinema.name}</p>
-                                            <p className="text-xs text-red-400 mt-0.5">{cinema.city}</p>
+                                            <p className="text-xs text-red-400 mt-0.5">{tCity(cinema.cityKey)}</p>
                                             <p className="text-xs text-gray-500 mt-0.5 truncate">{cinema.address}</p>
                                             <p className="text-xs text-gray-600 mt-1">
-                                                {cinema.halls.length} {cinema.halls.length === 1 ? 'зал' : 'залів'}
+                                                {cinema.halls?.length} {cinema.halls?.length === 1 ? 'зал' : 'залів'}
                                             </p>
                                         </div>
                                         <button
@@ -186,7 +190,7 @@ export default function CinemaAdmin() {
                                                 }}
                                             >
                                                 {tabKey === 'halls'
-                                                    ? `Зали (${selected.halls.length})`
+                                                    ? `Зали (${selected.halls?.length})`
                                                     : tabKey === 'sessions'
                                                         ? `Сеанси (${(selected.sessions ?? []).length})`
                                                         : 'Товари'}
@@ -216,7 +220,15 @@ export default function CinemaAdmin() {
             <CityPickerModal
                 open={editCity}
                 onClose={() => setEditCity(false)}
-                onSelect={(city) => updateCinema({ ...selected, city: city.name, cityKey: city.key })}
+                onSelect={(city) => {
+                    if (!selected) return
+
+                    updateCinema({
+                        ...selected,
+                        city: tCity(city.key),
+                        cityKey: city.key,
+                    })
+                }}
                 selectedKey={selected?.cityKey}
             />
         </div>
